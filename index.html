@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Typhoon Uwan: Power Grid Risk & Restoration</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <!-- Load Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        /* Custom styles for the infographic panel and map container */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fc;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            min-height: 500px;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .typhoon-point-marker {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+            opacity: 0.85;
+        }
+        /* Enhanced color palette for typhoon intensity */
+        .severity-low { background-color: #3b82f6; } /* Blue (TS) */
+        .severity-medium { background-color: #f59e0b; } /* Orange (TY) */
+        .severity-high { background-color: #ef4444; } /* Red (STY) */
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .stat-card {
+            transition: all 0.3s ease-in-out;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+        .damage-high {
+            background-color: #fef2f2;
+            border-left-color: #dc2626;
+        }
+        .damage-medium {
+            background-color: #fffbeb;
+            border-left-color: #f59e0b;
+        }
+        .restoration-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.75rem;
+            margin-top: 4px;
+        }
+        .restoration-long { background-color: #fee2e2; color: #b91c1c; }
+        .restoration-medium { background-color: #fef3c7; color: #d97706; }
+
+        /* Responsive layout for mobile */
+        @media (max-width: 1024px) {
+            #map-container {
+                order: 1; /* Map on top */
+            }
+            #info-panel {
+                order: 2; /* Info panel below */
+            }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <header class="mb-6 text-center">
+        <h1 class="text-3xl font-extrabold text-gray-800 tracking-tight">
+            Typhoon Uwan: Official Near-Coast Track & Power Grid Risk (09 Nov 2025)
+        </h1>
+        <p class="text-lg text-red-600 font-semibold mt-1">
+            <span id="typhoon-status">SUPER TYPHOON</span> | Estimated Households At Risk: <span id="total-households">0</span>
+        </p>
+    </header>
+
+    <main class="lg:flex lg:space-x-8 h-auto lg:h-[80vh]">
+
+        <!-- Information Panel (Sidebar) -->
+        <div id="info-panel" class="lg:w-1/3 p-4 bg-white rounded-xl shadow-lg mb-6 lg:mb-0 h-full overflow-y-auto">
+            <h2 class="text-xl font-bold text-gray-700 border-b pb-2 mb-4">Typhoon Impact Summary (Northern Luzon)</h2>
+
+            <!-- Summary Stats -->
+            <div id="summary-stats" class="grid grid-cols-2 gap-4 mb-6">
+                <div class="stat-card bg-red-50 p-3 rounded-lg border-l-4 border-red-500">
+                    <p class="text-sm font-medium text-gray-500">Affected NGCP Lines</p>
+                    <p id="stat-lines" class="text-2xl font-bold text-red-700">3</p>
+                </div>
+                <div class="stat-card bg-yellow-50 p-3 rounded-lg border-l-4 border-yellow-500">
+                    <p class="text-sm font-medium text-gray-500">ECs Hit (Major)</p>
+                    <p id="stat-utilities" class="text-2xl font-bold text-yellow-700">4</p>
+                </div>
+                <div class="stat-card bg-blue-50 p-3 rounded-lg border-l-4 border-blue-500">
+                    <p class="text-sm font-medium text-gray-500">Est. Affected Homes</p>
+                    <p id="stat-homes" class="text-2xl font-bold text-blue-700">0</p>
+                </div>
+                <div class="stat-card bg-green-50 p-3 rounded-lg border-l-4 border-green-500">
+                    <p class="text-sm font-medium text-gray-500">Forecast Status</p>
+                    <p id="stat-forecast" class="text-sm font-semibold text-green-700 mt-2">Tracking Parallel, Extreme Wind/Rain Risk</p>
+                </div>
+            </div>
+
+            <!-- Detailed Damage List -->
+            <h3 class="text-lg font-bold text-gray-700 mb-2 mt-4">Detailed Line & Cooperative Risks</h3>
+            <ul id="damage-list" class="space-y-3">
+                <!-- Details will be injected here -->
+            </ul>
+
+            <!-- Restoration Contingency Section -->
+            <h3 class="text-lg font-bold text-gray-700 mb-2 mt-4 border-t pt-4">Power Restoration Contingency</h3>
+            <div class="bg-gray-100 p-3 rounded-lg border border-gray-300">
+                <p class="font-bold text-blue-700 mb-1">TASK FORCE KAPATID Mobilized (NEA/MERALCO)</p>
+                <ul class="list-disc list-inside text-sm text-gray-700 space-y-1">
+                    <li>**Contingency Team:** MERALCO/Allied ECs ready to deploy a **~200-300 person contingent** (linemen, engineers, support staff) for rapid power restoration.</li>
+                    <li>**Activation:** NEA/DOE will formally activate Task Force Kapatid for mutual aid to ECs (INEC, ISECO, LUECO, BENECO).</li>
+                    <li>**Priority:** Restoration targets are typically **hospitals, government centers, and critical water facilities** first.</li>
+                    <li>**Estimated Restoration Time (Worst Case):**
+                        <ul class="list-none ml-4 text-xs">
+                            <li>- **Main Lines/Town Centers:** <span class="restoration-badge restoration-medium">3 - 7 Days</span> (Post-storm)</li>
+                            <li>- **80% of Households:** <span class="restoration-badge restoration-long">1 - 3 Weeks</span> (Post-storm)</li>
+                            <li>- *Note: Restoration time depends heavily on the extent of damage to transmission (NGCP) towers.*</li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Map Container -->
+        <div id="map-container" class="lg:w-2/3 h-full">
+            <div id="map"></div>
+        </div>
+
+    </main>
+
+    <!-- Load Leaflet JS -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+        // --- CONSTANTS AND MOCK DATA ---
+
+        // Firebase-like constants (not used for storage, but for app context)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        console.log(`Application ID: ${appId}`);
+
+        // Mock data structure for the simulated typhoon track (Typhoon Uwan) based on the LATEST IMAGE (white dots)
+        // Coordinates are estimated to match the visual plot points over the sea close to Luzon.
+        const TYPHOON_TRACK_DATA = [
+            // Lat, Lon, Intensity (KPH), Status, Wind Speed (KPH), Outage Days (Estimated based on proximity)
+            { lat: 14.5, lon: 122.5, wind: 240, status: 'Super Typhoon', color: '#ef4444', day: 'Sun, 6:00 PM GMT+9', outage_days: 14 },
+            { lat: 16.5, lon: 120.0, wind: 180, status: 'Typhoon', color: '#f59e0b', day: 'Mon, 6:00 AM GMT+9', outage_days: 7 }, // Closest approach to Central Luzon
+            { lat: 17.5, lon: 118.5, wind: 165, status: 'Typhoon', color: '#f59e0b', day: 'Mon, 6:00 PM GMT+9', outage_days: 3 }, // West of Ilocos Sur/Norte
+            { lat: 19.5, lon: 117.0, wind: 130, status: 'Typhoon', color: '#f59e0b', day: 'Tue, 3:00 PM GMT+9', outage_days: 0 }, // Moving away
+        ];
+
+        // Mock NGCP Transmission Line Data (Focusing on Extreme Coastal and Mountain Risk)
+        const NGCP_LINES = [
+            {
+                name: 'N. Luzon 500kV Backbone (West Corridor)',
+                voltage: '500 kV',
+                path: [[16.0, 120.5], [17.5, 120.5], [18.5, 121.5]],
+                impact: 'HIGH', // High wind shear and gust exposure along the entire Ilocos coast
+                damage: 90,
+                restoration: '7 - 14 Days (NGCP Level)',
+                damage_cost_php_millions: 150 // Estimated damage cost in PHP Millions
+            },
+            {
+                name: 'Binga - San Manuel 230kV Line (Mountain Cross)',
+                voltage: '230 kV',
+                path: [[16.3, 120.7], [16.5, 120.9]],
+                impact: 'CRITICAL', // Landslide risk due to torrential rainfall in Benguet (as per PAGASA advisory)
+                damage: 85,
+                restoration: '10 - 21 Days (Landslide Access)',
+                damage_cost_php_millions: 95
+            },
+            {
+                name: 'San Jose - Mexico 230kV Line (Central Luzon)',
+                voltage: '230 kV',
+                path: [[15.2, 120.8], [15.1, 120.6]],
+                impact: 'MEDIUM', // High rain and wind from outer band circulation in Tarlac/Pampanga
+                damage: 60,
+                restoration: '3 - 7 Days',
+                damage_cost_php_millions: 50
+            },
+        ];
+
+        // Mock Distribution Utility Data (Electric Cooperatives - ECs)
+        // LUECO is corrected. Focus remains on Ilocos/West Coast due to wind, and Benguet due to rain.
+        const UTILITY_AREAS = [
+            {
+                name: 'INEC (Ilocos Norte EC)',
+                latlng: [18.1, 120.6],
+                households: 110000,
+                typhoon_proximity: 'Extreme Wind Field/Coastal',
+                probability_interruption: 98,
+                outage_est: '2 - 3 Weeks'
+            },
+            {
+                name: 'ISECO (Ilocos Sur EC)',
+                latlng: [17.5, 120.5],
+                households: 100000,
+                typhoon_proximity: 'Closest Approach (Maximum Wind)',
+                probability_interruption: 95,
+                outage_est: '1 - 2 Weeks'
+            },
+            {
+                name: 'LUECO (La Union EC)', // Corrected to LUECO
+                latlng: [16.6, 120.4],
+                households: 120000,
+                typhoon_proximity: 'Direct Proximity/High Wind Shear',
+                probability_interruption: 90,
+                outage_est: '1 - 2 Weeks'
+            },
+            {
+                name: 'BENECO (Benguet EC)',
+                latlng: [16.4, 120.5],
+                households: 190000,
+                typhoon_proximity: 'Mountain Winds/Landslide Risk',
+                probability_interruption: 85,
+                outage_est: '2 - 3 Weeks (Access issues)'
+            },
+            {
+                name: 'TARELCO I (Tarlac EC I)',
+                latlng: [15.5, 120.5],
+                households: 150000,
+                typhoon_proximity: 'Heavy Rainbands/Flooding Risk',
+                probability_interruption: 65,
+                outage_est: '3 - 7 Days'
+            },
+        ];
+
+        // --- LEAFLET INITIALIZATION ---
+        // Centered to cover the entire path from the East to NW
+        const map = L.map('map').setView([17.0, 121.0], 6); 
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 18,
+        }).addTo(map);
+
+        // --- DATA PLOTTING FUNCTIONS ---
+
+        const lineLayers = [];
+
+        function getSeverityColor(impact) {
+            switch (impact) {
+                case 'CRITICAL': return { color: '#dc2626', weight: 5 }; // Dark Red
+                case 'HIGH': return { color: '#ef4444', weight: 4 }; // Red
+                case 'MEDIUM': return { color: '#f59e0b', weight: 3 }; // Orange
+                case 'LOW': return { color: '#60a5fa', weight: 2 }; // Blue
+                default: return { color: '#9ca3af', weight: 2 }; // Gray
+            }
+        }
+
+        function drawNGCPLines() {
+            NGCP_LINES.forEach(line => {
+                const style = getSeverityColor(line.impact);
+                const damageColor = line.impact === 'CRITICAL' ? '#dc2626' : line.impact === 'HIGH' ? '#ef4444' : '#f59e0b';
+
+                const lineLayer = L.polyline(line.path, {
+                    color: damageColor,
+                    weight: style.weight + 2,
+                    opacity: 0.8,
+                    dashArray: '8, 8' // Dashed line for transmission
+                }).addTo(map);
+
+                lineLayer.bindPopup(`
+                    <h4 class="font-bold">NGCP: ${line.name}</h4>
+                    <p class="text-sm">Voltage: ${line.voltage}</p>
+                    <p class="text-sm">Impact Risk: <span class="font-semibold text-red-600">${line.impact}</span></p>
+                    <p class="text-sm">Damage Probability: ${line.damage}%</p>
+                    <p class="text-sm">Est. Damage Cost: <span class="font-semibold text-red-700">₱${line.damage_cost_php_millions} Million</span></p>
+                    <p class="text-sm">Est. Restoration: <span class="font-semibold">${line.restoration}</span></p>
+                `);
+
+                // Store layers for potential interaction later
+                lineLayers.push(lineLayer);
+            });
+        }
+
+        function drawUtilityAreas() {
+            let totalAffectedHomes = 0;
+            UTILITY_AREAS.forEach(utility => {
+                const affectedHomes = Math.round(utility.households * (utility.probability_interruption / 100));
+                totalAffectedHomes += affectedHomes;
+
+                const color = utility.probability_interruption >= 75 ? 'bg-red-600' :
+                                utility.probability_interruption >= 50 ? 'bg-yellow-600' :
+                                'bg-green-600';
+
+                // EC marker
+                const iconHtml = `<div class="p-1 rounded-full ${color} shadow-lg ring-2 ring-white text-white text-xs text-center font-bold">EC</div>`;
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: iconHtml,
+                    iconSize: [25, 25],
+                    iconAnchor: [12, 12]
+                });
+
+                L.marker(utility.latlng, { icon: customIcon }).addTo(map)
+                    .bindPopup(`
+                        <h4 class="font-bold">${utility.name}</h4>
+                        <p class="text-sm">Service Area: ${utility.households.toLocaleString()} households</p>
+                        <p class="text-sm">Interruption Risk: ${utility.probability_interruption}%</p>
+                        <p class="text-sm font-semibold text-red-700">Estimated Affected: ${affectedHomes.toLocaleString()}</p>
+                        <p class="text-sm">Est. Outage Duration: <span class="font-semibold">${utility.outage_est}</span></p>
+                    `);
+            });
+            document.getElementById('total-households').textContent = totalAffectedHomes.toLocaleString();
+        }
+
+        function drawTyphoonTrack() {
+            const trackPath = TYPHOON_TRACK_DATA.map(p => [p.lat, p.lon]);
+
+            // Draw the main track line
+            L.polyline(trackPath, {
+                color: '#374151', // Dark gray
+                weight: 6,
+                opacity: 0.6,
+                lineCap: 'round',
+            }).addTo(map);
+
+            // Add markers for each forecast point
+            TYPHOON_TRACK_DATA.forEach((point, index) => {
+                let severityClass;
+                if (point.wind >= 185) { severityClass = 'severity-high'; }
+                else if (point.wind >= 118) { severityClass = 'severity-medium'; }
+                else { severityClass = 'severity-low'; }
+
+                const customIcon = L.divIcon({
+                    className: `typhoon-point-marker ${severityClass}`,
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
+                });
+
+                L.marker([point.lat, point.lon], { icon: customIcon }).addTo(map)
+                    .bindPopup(`
+                        <h4 class="font-bold">TC UWAN: ${point.status}</h4>
+                        <p class="text-sm">${point.day} Forecast</p>
+                        <p class="text-sm">Max Winds: <span class="font-semibold">${point.wind} KPH</span></p>
+                        <p class="text-sm">Est. Peak Outage: ${point.outage_days} days</p>
+                    `);
+            });
+        }
+
+        // --- INFO PANEL FUNCTIONS ---
+
+        function updateInfoPanel() {
+            const damageList = document.getElementById('damage-list');
+            damageList.innerHTML = '';
+
+            let affectedLinesCount = 0;
+            let utilityHitCount = 0;
+
+            // 1. NGCP Line Damages
+            NGCP_LINES.forEach(line => {
+                if (line.damage > 40) { // Considered "interrupted" if damage probability is > 40%
+                    affectedLinesCount++;
+                    const impactClass = line.impact === 'CRITICAL' ? 'text-red-800' : 'text-red-600';
+                    const listColor = line.impact === 'CRITICAL' ? 'damage-high' : 'damage-medium';
+                    
+                    const item = document.createElement('li');
+                    item.className = `p-3 bg-white rounded-lg border-l-4 shadow-md ${listColor}`;
+                    item.innerHTML = `
+                        <p class="font-semibold text-gray-800">${line.name}</p>
+                        <p class="text-xs ${impactClass} font-bold mb-1">STATUS: ${line.impact} RISK (₱${line.damage_cost_php_millions}M Est.)</p>
+                        <p class="text-xs text-gray-500">Est. Restoration: ${line.restoration}</p>
+                    `;
+                    damageList.appendChild(item);
+                }
+            });
+
+            // 2. Utility Household Damages
+            UTILITY_AREAS.forEach(utility => {
+                if (utility.probability_interruption > 50) { // Considered major hit if interruption risk is > 50%
+                    utilityHitCount++;
+                    const affectedHomes = Math.round(utility.households * (utility.probability_interruption / 100));
+                    const item = document.createElement('li');
+                    item.className = 'p-3 bg-white rounded-lg border-l-4 border-yellow-500 shadow-md damage-medium';
+                    item.innerHTML = `
+                        <p class="font-semibold text-gray-800">${utility.name}</p>
+                        <p class="text-xs text-yellow-600 font-bold mb-1">AFFECTED HOMES: ${affectedHomes.toLocaleString()}</p>
+                        <p class="text-xs text-gray-500">Est. Outage: ${utility.outage_est}</p>
+                    `;
+                    damageList.appendChild(item);
+                }
+            });
+
+            // Update Summary Statistics
+            document.getElementById('stat-lines').textContent = affectedLinesCount;
+            document.getElementById('stat-utilities').textContent = utilityHitCount;
+            document.getElementById('stat-homes').textContent = document.getElementById('total-households').textContent; // Same as total affected
+            document.getElementById('typhoon-status').textContent = TYPHOON_TRACK_DATA[0].status.toUpperCase(); // Initial intensity
+        }
+
+        // --- INITIALIZATION ---
+
+        window.onload = function() {
+            try {
+                drawNGCPLines();
+                drawUtilityAreas();
+                drawTyphoonTrack();
+                updateInfoPanel();
+            } catch (error) {
+                console.error("Failed to initialize map or data:", error);
+            }
+        };
+
+        // Make map responsive on window resize
+        window.addEventListener('resize', function() {
+            map.invalidateSize();
+        });
+
+    </script>
+</body>
+</html>
